@@ -24,6 +24,32 @@ Rapport détaillé : **[rapport_final.md](rapport_final.md)**.
 10. [Mise en ligne (facultatif)](#mise-en-ligne-facultatif)
 11. [Limites et améliorations possibles](#limites-et-améliorations-possibles)
 12. [Licence et crédits](#licence-et-crédits)
+ 
+   **Problématique :** un modèle de langage de taille modeste (7 milliards de paramètres), exécuté localement, peut-il traduire de façon fiable des questions en français en requêtes SQL correctes ? Le projet cherche à y répondre en mesurant objectivement cette fiabilité, et pose trois sous-questions :
+- Quelle exactitude d'exécution obtient-on selon la difficulté de la question (une table, jointures, agrégats) ?
+- Les 3 exemples placés dans le prompt (*few-shot*) améliorent-ils les résultats ?
+- Une boucle d'auto-correction à partir des erreurs SQL aide-t-elle le modèle ?
+
+Il faut aussi garantir qu'une requête générée ne peut jamais modifier la base.
+
+## Travail réalisé
+
+**Fonctionnalités développées :**
+- extraction automatique du schéma de la base (tables, colonnes, clés primaires et étrangères) et connexion en lecture seule ;
+- génération de requêtes SQL depuis une question en français (prompt avec schéma, consignes et 3 exemples *few-shot*) ;
+- garde-fou « SELECT uniquement » avec analyse syntaxique, puis exécution avec délai maximal de 10 s ;
+- boucle d'auto-correction (2 corrections maximum) à partir des messages d'erreur SQLite ;
+- banc d'évaluation automatique de 4 configurations sur 40 questions, avec comparaison des résultats ;
+- interface web Streamlit : historique de conversation, SQL généré, tableau, graphique automatique, comparaison avec la référence ;
+- variante en ligne facultative (Groq) pour un déploiement sans GPU ;
+- 30 tests automatiques fonctionnant sans ollama.
+
+**Tâches effectuées :**
+- choix et prise en main de la base Chinook, du modèle et des bibliothèques ;
+- écriture des 40 questions en français et des requêtes de référence, avec vérification de chacune ;
+- conception du prompt et choix des 3 exemples (hors du jeu de test) ;
+- lancement des évaluations, analyse des erreurs et production du rapport et du graphique ;
+- tests, sécurisation, documentation (ce README et `rapport_final.md`).
 
 ## Comment ça marche
 
@@ -154,6 +180,33 @@ Observations :
 - Erreurs restantes : confusion d'alias de tables (`T1`, `T2`), `NULL` confondu avec texte vide, question mal interprétée.
 
 Analyse complète dans [rapport_final.md](rapport_final.md). Graphique : `comparaison.png`.
+### Exemples d'exécution
+
+> **À COMPLÉTER avant le rendu** : lancer `python -m streamlit run app.py` (ou `python generator.py`), poser les questions ci-dessous et copier le SQL et le résultat réellement obtenus. Prévoir un exemple réussi, un exemple avec jointure ou agrégat, et un exemple raté (`python show_failures.py few_shot`).
+
+| | Exemple 1 (réussi) | Exemple 2 (jointure / agrégat) | Exemple 3 (raté) |
+|---|---|---|---|
+| Question | *Quels sont les 5 clients qui ont le plus dépensé ?* | *(à compléter)* | *(à compléter)* |
+| SQL généré | *(à compléter)* | *(à compléter)* | *(à compléter)* |
+| Résultat | *(à compléter)* | *(à compléter)* | *(à compléter)* |
+| Verdict | ✅ identique à la référence | ✅ identique à la référence | ❌ différent de la référence : *(cause)* |
+
+
+## Difficultés rencontrées et solutions
+
+| Difficulté | Solution apportée |
+|---|---|
+| Deux requêtes SQL différentes peuvent donner la même réponse : comparer le texte serait injuste | Comparaison des **résultats** (exactitude d'exécution) en ignorant alias, ordre des lignes et des colonnes, avec arrondi à 2 décimales |
+| Le modèle peut produire du texte autour du SQL (balises ```sql) ou une requête dangereuse | Nettoyage et validation avec `sqlparse` ; base ouverte en `mode=ro` ; délai maximal de 10 s contre les produits cartésiens |
+| « 2 essais au maximum » est ambigu dans le sujet | Interprété comme 2 corrections après la première génération (3 tentatives au plus), et documenté |
+| Risque de fuite entre les exemples du prompt et le jeu de test | Les 3 exemples sont choisis hors des 40 questions, avec un test automatique qui le vérifie |
+| Plantage de l'interface avec `width="stretch"` sur les anciennes versions de Streamlit | Versions figées dans `requirements.txt` et prérequis **Streamlit >= 1.50** indiqué dans l'installation |
+| Déploiement impossible sans GPU pour un modèle local | Variante en ligne facultative via Groq (limite de 15 questions par session) ; le choix ollama / Groq est automatique |
+| Confusion d'alias de tables (`T1`, `T2`), `NULL` confondu avec texte vide, question mal interprétée | **Non résolu** : analysé dans `rapport_final.md` ; pistes : *few-shot* dynamique, jeu d'exemples plus large |
+| La boucle de correction renvoie souvent la même requête | **Non résolu** : piste d'une température > 0 ou d'une consigne « ne répète pas la requête » |
+| Valeurs de la base en anglais (`'Brazil'`) alors que les questions sont en français | Limite connue ; l'ajout d'indications sur les valeurs dans le prompt est une piste |
+
+
 
 ## Limites
 
